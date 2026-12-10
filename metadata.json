@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
-  "requestFramePermissions": [],
+  "name": "ME Diploma Notes",
+  "description": "डिप्लोमा मैकेनिकल इंजीनियरिंग छात्रों के लिए मोबाइल-फ़र्स्ट हिंदी नोट्स, फ़ाइल साझाकरण, ग्रुप चैट व कॉल PWA ऐप।",
+  "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,0 +1,44 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Profile photos: students/{uid}/...
+    match /students/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Subject files & photos: subjects/{subjectId}/{uploaderUid}/{fileName}
+    match /subjects/{subjectId}/{uploaderUid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == uploaderUid
+        && request.resource.size <= 100 * 1024 * 1024;
+      allow delete: if isSignedIn() && request.auth.uid == uploaderUid;
+    }
+
+    // Group chat attachments: chat/{senderUid}/{fileName}
+    match /chat/{senderUid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == senderUid
+        && request.resource.size <= 50 * 1024 * 1024;
+      allow delete: if isSignedIn() && request.auth.uid == senderUid;
+    }
+
+    // Custom backgrounds uploaded by admin: backgrounds/{fileName}
+    match /backgrounds/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

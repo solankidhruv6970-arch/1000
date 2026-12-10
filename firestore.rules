@@ -1,0 +1,535 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives & Identity Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidPhoneId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 20 && id.matches('^[0-9]+$');
+    }
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 120 && id.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isRemoved() {
+      return exists(/databases/$(database)/documents/removed/$(request.auth.uid));
+    }
+    function hasActiveKeySession() {
+      return exists(/databases/$(database)/documents/admin_sessions/$(request.auth.uid));
+    }
+    function isAdmin() {
+      return isSignedIn() && !isRemoved() && hasActiveKeySession();
+    }
+    function isRegisteredStudent() {
+      return isSignedIn()
+        && !isRemoved()
+        && (hasActiveKeySession() || exists(/databases/$(database)/documents/students/$(request.auth.uid)));
+    }
+    function isCallBlocked() {
+      return exists(/databases/$(database)/documents/students/$(request.auth.uid))
+        && get(/databases/$(database)/documents/students/$(request.auth.uid)).data.isCallBlocked == true;
+    }
+
+    // Validation Blueprints
+    function isValidStudent(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'name', 'rollNumber', 'enrollmentNumber',
+          'phone', 'email', 'photoUrl', 'isCallBlocked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'rollNumber', 'enrollmentNumber',
+          'phone', 'email', 'photoUrl', 'isCallBlocked', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40
+        && data.enrollmentNumber is string && data.enrollmentNumber.size() >= 1 && data.enrollmentNumber.size() <= 40
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 && data.phone.matches('^[0-9]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.photoUrl is string && data.photoUrl.size() <= 1500
+        && data.isCallBlocked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPhoneIndex(data, phoneId) {
+      return data.keys().hasAll(['uid', 'phone', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'phone', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.phone == phoneId
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdminDoc(data, adminEmail) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'addedBy', 'createdAt'])
+        && data.email == adminEmail
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+        && data.createdAt == request.time;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll([
+          'appName', 'subtitle', 'logoId', 'themePreset',
+          'headerColor', 'accentColor', 'appBg', 'chatBg',
+          'noticeBanner', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'appName', 'subtitle', 'logoId', 'themePreset',
+          'headerColor', 'accentColor', 'appBg', 'chatBg',
+          'noticeBanner', 'updatedAt', 'updatedBy'
+        ])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80
+        && data.subtitle is string && data.subtitle.size() <= 120
+        && data.logoId is string && data.logoId.size() >= 1 && data.logoId.size() <= 40
+        && data.themePreset is string && data.themePreset.size() >= 1 && data.themePreset.size() <= 40
+        && data.headerColor is string && data.headerColor.size() >= 4 && data.headerColor.size() <= 20
+        && data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 20
+        && data.appBg is string && data.appBg.size() <= 1500
+        && data.chatBg is string && data.chatBg.size() <= 1500
+        && data.noticeBanner is string && data.noticeBanner.size() <= 500
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidGroupKeySecret(data) {
+      return data.keys().hasAll(['salt', 'hash', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['salt', 'hash', 'updatedAt', 'updatedBy'])
+        && data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64
+        && data.hash is string && data.hash.size() >= 32 && data.hash.size() <= 128
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidKeyStatus(data) {
+      return data.keys().hasAll(['configured', 'updatedAt'])
+        && data.keys().hasOnly(['configured', 'updatedAt'])
+        && data.configured == true
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminSession(data, uid) {
+      return data.keys().hasAll(['uid', 'keyProof', 'unlockedAt'])
+        && data.keys().hasOnly(['uid', 'keyProof', 'unlockedAt'])
+        && data.uid == uid
+        && data.keyProof is string && data.keyProof.size() >= 1 && data.keyProof.size() <= 128
+        && data.unlockedAt == request.time;
+    }
+
+    function isValidAdminUnlocked(data, uid) {
+      return data.keys().hasAll(['uid', 'unlockedAt'])
+        && data.keys().hasOnly(['uid', 'unlockedAt'])
+        && data.uid == uid
+        && data.unlockedAt == request.time;
+    }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll(['title', 'fileCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'fileCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.fileCount is int && data.fileCount >= 0
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSubjectFile(data, subjectId) {
+      return data.keys().hasAll([
+          'subjectId', 'title', 'type', 'url', 'storagePath',
+          'fileName', 'fileSize', 'mimeType', 'uploaderUid',
+          'uploaderName', 'uploaderRoll', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'subjectId', 'title', 'type', 'url', 'storagePath',
+          'fileName', 'fileSize', 'mimeType', 'uploaderUid',
+          'uploaderName', 'uploaderRoll', 'createdAt'
+        ])
+        && data.subjectId == subjectId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.type in ['photo', 'pdf', 'file', 'link']
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 2000
+        && (data.type != 'link' || data.url.matches('^https://.*'))
+        && data.storagePath is string && data.storagePath.size() <= 500
+        && data.fileName is string && data.fileName.size() <= 250
+        && (data.fileSize is int || data.fileSize is float) && data.fileSize >= 0 && data.fileSize <= 104857600
+        && data.mimeType is string && data.mimeType.size() <= 120
+        && data.uploaderUid is string && data.uploaderUid.size() >= 1 && data.uploaderUid.size() <= 128
+        && data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 100
+        && data.uploaderRoll is string && data.uploaderRoll.size() >= 1 && data.uploaderRoll.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'text', 'type', 'attachmentUrl', 'attachmentName', 'attachmentSize',
+          'senderUid', 'senderName', 'senderRoll', 'senderPhoto', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'text', 'type', 'attachmentUrl', 'attachmentName', 'attachmentSize',
+          'senderUid', 'senderName', 'senderRoll', 'senderPhoto', 'createdAt'
+        ])
+        && data.text is string && data.text.size() <= 2000
+        && data.type in ['text', 'photo', 'pdf', 'file']
+        && (data.text.size() >= 1 || data.attachmentUrl.size() >= 1)
+        && data.attachmentUrl is string && data.attachmentUrl.size() <= 2000
+        && data.attachmentName is string && data.attachmentName.size() <= 250
+        && (data.attachmentSize is int || data.attachmentSize is float) && data.attachmentSize >= 0 && data.attachmentSize <= 104857600
+        && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.senderRoll is string && data.senderRoll.size() >= 1 && data.senderRoll.size() <= 40
+        && data.senderPhoto is string && data.senderPhoto.size() <= 1500
+        && data.createdAt == request.time;
+    }
+
+    function isValidCall(data) {
+      return data.keys().hasAll([
+          'mode', 'isGroup', 'status', 'callerUid', 'callerName',
+          'callerPhoto', 'calleeUid', 'calleeName', 'participantUids',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mode', 'isGroup', 'status', 'callerUid', 'callerName',
+          'callerPhoto', 'calleeUid', 'calleeName', 'participantUids',
+          'createdAt', 'updatedAt'
+        ])
+        && data.mode in ['audio', 'video']
+        && data.isGroup is bool
+        && data.status in ['ringing', 'active', 'ended']
+        && data.callerUid is string && data.callerUid.size() >= 1 && data.callerUid.size() <= 128
+        && data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 100
+        && data.callerPhoto is string && data.callerPhoto.size() <= 1500
+        && data.calleeUid is string && data.calleeUid.size() <= 128
+        && data.calleeName is string && data.calleeName.size() <= 100
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 16
+        && data.participantUids[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCallParticipant(data, participantUid) {
+      return data.keys().hasAll(['uid', 'name', 'photo', 'audioMuted', 'videoOff', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'photo', 'audioMuted', 'videoOff', 'joinedAt'])
+        && data.uid == participantUid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.photo is string && data.photo.size() <= 1500
+        && data.audioMuted is bool
+        && data.videoOff is bool
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidCallSignal(data) {
+      return data.keys().hasAll(['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
+        && data.fromUid == request.auth.uid
+        && data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128
+        && data.type in ['offer', 'answer', 'ice']
+        && data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 20000
+        && data.createdAt == request.time;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['uid', 'name', 'rollNumber', 'email', 'action', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'rollNumber', 'email', 'action', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.action in ['login', 'open']
+        && data.createdAt == request.time;
+    }
+
+    function isValidRemovedStudent(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'name', 'rollNumber', 'enrollmentNumber',
+          'email', 'phone', 'photoUrl', 'removedAt', 'removedBy'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'rollNumber', 'enrollmentNumber',
+          'email', 'phone', 'photoUrl', 'removedAt', 'removedBy'
+        ])
+        && data.uid == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 40
+        && data.enrollmentNumber is string && data.enrollmentNumber.size() >= 1 && data.enrollmentNumber.size() <= 40
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20
+        && data.photoUrl is string && data.photoUrl.size() <= 1500
+        && data.removedAt == request.time
+        && data.removedBy == request.auth.uid;
+    }
+
+    // 1. Students
+    match /students/{uid} {
+      allow get: if isValidId(uid) && ((isSignedIn() && request.auth.uid == uid) || isRegisteredStudent());
+      allow list: if isRegisteredStudent();
+      allow create: if isSignedIn()
+        && !isRemoved()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidStudent(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().isCallBlocked == false
+        && incoming().email == request.auth.token.email
+        && existsAfter(/databases/$(database)/documents/phone_index/$(incoming().phone));
+      allow update: if isValidId(uid)
+        && isValidStudent(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && !isRemoved()
+            && request.auth.uid == uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // 2. Phone Index (one phone number per account)
+    match /phone_index/{phoneId} {
+      allow get: if isSignedIn() && !isRemoved() && isValidPhoneId(phoneId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && !isRemoved()
+        && isValidPhoneId(phoneId)
+        && isValidPhoneIndex(incoming(), phoneId)
+        && incoming().uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/phone_index/$(phoneId));
+      allow update: if isAdmin() && isValidPhoneId(phoneId) && isValidPhoneIndex(incoming(), phoneId);
+      allow delete: if isAdmin() && isValidPhoneId(phoneId);
+    }
+
+    // 3. Admins Allowlist
+    match /admins/{adminEmail} {
+      allow get: if isSignedIn() && isValidEmailId(adminEmail) && (request.auth.token.email.lower() == adminEmail || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidEmailId(adminEmail) && isValidAdminDoc(incoming(), adminEmail);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidEmailId(adminEmail) && adminEmail != 'solankidhruv7980@gmail.com';
+    }
+
+    // 4. Settings & Group Key
+    match /settings/public {
+      allow get: if isSignedIn() && !isRemoved();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidPublicSettings(incoming());
+      allow delete: if false;
+    }
+
+    match /settings/keyStatus {
+      allow get: if isSignedIn() && !isRemoved();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && !isRemoved()
+        && isValidKeyStatus(incoming())
+        && existsAfter(/databases/$(database)/documents/settings/groupKey);
+      allow update: if isAdmin() && isValidKeyStatus(incoming());
+      allow delete: if false;
+    }
+
+    // Salted SHA-256 Group Key hash: NEVER readable by clients
+    match /settings/groupKey {
+      allow read: if false;
+      allow create, update: if isSignedIn()
+        && !isRemoved()
+        && isValidGroupKeySecret(incoming())
+        && (
+          !exists(/databases/$(database)/documents/settings/keyStatus)
+          || isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    // Server-verified Admin Session (opaque, never readable)
+    match /admin_sessions/{uid} {
+      allow read: if false;
+      allow create, update: if isSignedIn()
+        && !isRemoved()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidAdminSession(incoming(), uid)
+        && (
+          (
+            !exists(/databases/$(database)/documents/settings/keyStatus)
+            && existsAfter(/databases/$(database)/documents/settings/groupKey)
+            && existsAfter(/databases/$(database)/documents/settings/keyStatus)
+          )
+          || (
+            exists(/databases/$(database)/documents/settings/groupKey)
+            && hashing.sha256(
+              get(/databases/$(database)/documents/settings/groupKey).data.salt
+              + ':'
+              + incoming().keyProof
+            ).toBase64() == get(/databases/$(database)/documents/settings/groupKey).data.hash
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // Client-readable indicator of own active admin session (no secret stored)
+    match /admin_unlocked/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isSignedIn()
+        && !isRemoved()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidAdminUnlocked(incoming(), uid)
+        && existsAfter(/databases/$(database)/documents/admin_sessions/$(uid));
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // 5. Subjects & Files
+    match /subjects/{subjectId} {
+      allow get: if isRegisteredStudent() && isValidId(subjectId);
+      allow list: if isRegisteredStudent();
+      allow create: if isAdmin()
+        && isValidId(subjectId)
+        && isValidSubject(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(subjectId)
+        && isValidSubject(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            isRegisteredStudent()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fileCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(subjectId);
+
+      match /files/{fileId} {
+        allow get: if isRegisteredStudent() && isValidId(subjectId) && isValidId(fileId);
+        allow list: if isRegisteredStudent() && isValidId(subjectId);
+        allow create: if isRegisteredStudent()
+          && isValidId(subjectId)
+          && isValidId(fileId)
+          && exists(/databases/$(database)/documents/subjects/$(subjectId))
+          && isValidSubjectFile(incoming(), subjectId)
+          && incoming().uploaderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isAdmin()
+          && isValidId(subjectId)
+          && isValidId(fileId)
+          && isValidSubjectFile(incoming(), subjectId)
+          && incoming().uploaderUid == existing().uploaderUid
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(subjectId)
+          && isValidId(fileId)
+          && (isAdmin() || (isRegisteredStudent() && existing().uploaderUid == request.auth.uid));
+      }
+    }
+
+    // Collection Group Query for Home Search across all files
+    match /{path=**}/files/{fileId} {
+      allow list: if isRegisteredStudent();
+    }
+
+    // 6. Group Chat Messages
+    match /messages/{messageId} {
+      allow get: if isRegisteredStudent() && isValidId(messageId);
+      allow list: if isRegisteredStudent();
+      allow create: if isRegisteredStudent() && isValidId(messageId) && isValidMessage(incoming());
+      allow update: if false;
+      allow delete: if isValidId(messageId)
+        && (isAdmin() || (isRegisteredStudent() && existing().senderUid == request.auth.uid));
+    }
+
+    // 7. WebRTC Calls & Signalling
+    match /calls/{callId} {
+      allow get: if isRegisteredStudent() && isValidId(callId)
+        && (isAdmin() || resource.data.isGroup == true || resource.data.callerUid == request.auth.uid || resource.data.calleeUid == request.auth.uid);
+      allow list: if isRegisteredStudent()
+        && (isAdmin() || resource.data.isGroup == true || resource.data.callerUid == request.auth.uid || resource.data.calleeUid == request.auth.uid);
+      allow create: if isRegisteredStudent()
+        && !isCallBlocked()
+        && isValidId(callId)
+        && isValidCall(incoming())
+        && incoming().callerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isRegisteredStudent()
+        && isValidId(callId)
+        && isValidCall(incoming())
+        && incoming().callerUid == existing().callerUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || existing().callerUid == request.auth.uid
+          || existing().calleeUid == request.auth.uid
+          || existing().isGroup == true
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'participantUids', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(callId);
+
+      match /participants/{participantUid} {
+        allow get: if isRegisteredStudent() && isValidId(callId) && isValidId(participantUid);
+        allow list: if isRegisteredStudent() && isValidId(callId);
+        allow create, update: if isRegisteredStudent()
+          && isValidId(callId)
+          && isValidId(participantUid)
+          && exists(/databases/$(database)/documents/calls/$(callId))
+          && request.auth.uid == participantUid
+          && isValidCallParticipant(incoming(), participantUid);
+        allow delete: if isRegisteredStudent()
+          && isValidId(callId)
+          && isValidId(participantUid)
+          && (request.auth.uid == participantUid || isAdmin());
+      }
+
+      match /signals/{signalId} {
+        allow get: if isRegisteredStudent()
+          && isValidId(callId)
+          && isValidId(signalId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow list: if isRegisteredStudent()
+          && isValidId(callId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow create: if isRegisteredStudent()
+          && isValidId(callId)
+          && isValidId(signalId)
+          && exists(/databases/$(database)/documents/calls/$(callId))
+          && isValidCallSignal(incoming());
+        allow update: if false;
+        allow delete: if isRegisteredStudent()
+          && isValidId(callId)
+          && isValidId(signalId)
+          && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 8. Activity Feed (Admin only read)
+    match /activity/{activityId} {
+      allow get, list: if isAdmin();
+      allow create: if isRegisteredStudent() && isValidId(activityId) && isValidActivity(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(activityId);
+    }
+
+    // 9. Removed Students
+    match /removed/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidRemovedStudent(incoming(), uid);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}

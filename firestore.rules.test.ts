@@ -1,0 +1,92 @@
+// Firestore Security Rules Test Specification (Dirty Dozen Verification)
+// Designed for @firebase/rules-unit-testing against firestore.rules
+
+export const DIRTY_DOZEN_CASES = [
+  {
+    name: '1. Unverified email spoof rejected from admin write',
+    auth: { uid: 'spoof1', email: 'solankidhruv7980@gmail.com', email_verified: false },
+    path: 'settings/public',
+    op: 'write',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Student cannot read salted SHA-256 Group Key hash',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'settings/groupKey',
+    op: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Non-admin student cannot create subjects',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'subjects/thermo',
+    op: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Student cannot modify locked rollNumber or isCallBlocked fields',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'students/stu1',
+    op: 'update',
+    payload: { rollNumber: '99', isCallBlocked: false },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Shadow ghost field injection blocked on student registration',
+    auth: { uid: 'stu2', email: 'stu2@gmail.com', email_verified: true },
+    path: 'students/stu2',
+    op: 'create',
+    payload: { isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Duplicate phone number hijack rejected on phone_index',
+    auth: { uid: 'stu2', email: 'stu2@gmail.com', email_verified: true },
+    path: 'phone_index/9824485503',
+    op: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Orphan file upload to missing subject rejected',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'subjects/missing_subject/files/f1',
+    op: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Non-HTTPS (javascript:) link rejected in subject files',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'subjects/thermo/files/xss1',
+    op: 'create',
+    payload: { type: 'link', url: 'javascript:alert(1)' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Student cannot delete another student upload',
+    auth: { uid: 'stu2', email: 'stu2@gmail.com', email_verified: true },
+    path: 'subjects/thermo/files/stu1_file',
+    op: 'delete',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Removed student blocked from reading chat messages',
+    auth: { uid: 'removed_stu', email: 'rem@gmail.com', email_verified: true },
+    path: 'messages',
+    op: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Student cannot read admin login activity feed',
+    auth: { uid: 'stu1', email: 'stu1@gmail.com', email_verified: true },
+    path: 'activity',
+    op: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Call-blocked student cannot initiate calls',
+    auth: { uid: 'blocked_stu', email: 'blk@gmail.com', email_verified: true },
+    path: 'calls/call1',
+    op: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+];

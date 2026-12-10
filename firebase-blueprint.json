@@ -1,0 +1,300 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Registered Diploma Mechanical Engineering student profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "enrollmentNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 20, "pattern": "^[0-9+\\-\\s]{6,20}$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 1500 },
+        "isCallBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "rollNumber", "enrollmentNumber", "phone", "email", "photoUrl", "isCallBlocked", "createdAt", "updatedAt"]
+    },
+    "PhoneIndex": {
+      "title": "PhoneIndex",
+      "description": "Unique phone number reservation per student account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "phone", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized admin email record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "App appearance, title, subtitle, colors, backgrounds, and notice banner.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subtitle": { "type": "string", "maxLength": 120 },
+        "logoId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "themePreset": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "headerColor": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "accentColor": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "appBg": { "type": "string", "maxLength": 1500 },
+        "chatBg": { "type": "string", "maxLength": 1500 },
+        "noticeBanner": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["appName", "subtitle", "logoId", "themePreset", "headerColor", "accentColor", "appBg", "chatBg", "noticeBanner", "updatedAt", "updatedBy"]
+    },
+    "GroupKeySecret": {
+      "title": "GroupKeySecret",
+      "description": "Salted SHA-256 Base64 hash of the Group Key, never readable by clients.",
+      "type": "object",
+      "properties": {
+        "salt": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "hash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["salt", "hash", "updatedAt", "updatedBy"]
+    },
+    "KeyStatus": {
+      "title": "KeyStatus",
+      "description": "Publicly readable indicator showing whether Group Key has been initialized.",
+      "type": "object",
+      "properties": {
+        "configured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configured", "updatedAt"]
+    },
+    "AdminSession": {
+      "title": "AdminSession",
+      "description": "Opaque server-verified Group Key unlock session per UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "keyProof": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "keyProof", "unlockedAt"]
+    },
+    "AdminUnlocked": {
+      "title": "AdminUnlocked",
+      "description": "Own-UID readable mirror confirming active admin session.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "unlockedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Course chapter or subject container.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "fileCount": { "type": "integer" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "fileCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SubjectFile": {
+      "title": "SubjectFile",
+      "description": "Photo, PDF, file, or HTTPS link uploaded inside a subject.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["photo", "pdf", "file", "link"] },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 250 },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "uploaderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploaderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "uploaderRoll": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "title", "type", "url", "storagePath", "fileName", "fileSize", "mimeType", "uploaderUid", "uploaderName", "uploaderRoll", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Realtime group chat message.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["text", "photo", "pdf", "file"] },
+        "attachmentUrl": { "type": "string", "maxLength": 2000 },
+        "attachmentName": { "type": "string", "maxLength": 250 },
+        "attachmentSize": { "type": "number" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRoll": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "senderPhoto": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "type", "attachmentUrl", "attachmentName", "attachmentSize", "senderUid", "senderName", "senderRoll", "senderPhoto", "createdAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "WebRTC voice/video call session.",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["audio", "video"] },
+        "isGroup": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended"] },
+        "callerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "callerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "callerPhoto": { "type": "string", "maxLength": 1500 },
+        "calleeUid": { "type": "string", "maxLength": 128 },
+        "calleeName": { "type": "string", "maxLength": 100 },
+        "participantUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "isGroup", "status", "callerUid", "callerName", "callerPhoto", "calleeUid", "calleeName", "participantUids", "createdAt", "updatedAt"]
+    },
+    "CallParticipant": {
+      "title": "CallParticipant",
+      "description": "Active participant inside a call.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photo": { "type": "string", "maxLength": 1500 },
+        "audioMuted": { "type": "boolean" },
+        "videoOff": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "photo", "audioMuted", "videoOff", "joinedAt"]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "WebRTC SDP offer/answer or ICE candidate signal.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["offer", "answer", "ice"] },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "type", "payload", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Student login/open event visible to admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "action": { "type": "string", "enum": ["login", "open"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "rollNumber", "email", "action", "createdAt"]
+    },
+    "RemovedStudent": {
+      "title": "RemovedStudent",
+      "description": "Student removed by admin, blocked from using the app until restored.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "enrollmentNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "photoUrl": { "type": "string", "maxLength": 1500 },
+        "removedAt": { "type": "string", "format": "date-time" },
+        "removedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["uid", "name", "rollNumber", "enrollmentNumber", "email", "phone", "photoUrl", "removedAt", "removedBy"]
+    }
+  },
+  "firestore": {
+    "/students/{uid}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Registered student profiles."
+    },
+    "/phone_index/{phoneId}": {
+      "schema": { "$ref": "#/entities/PhoneIndex" },
+      "description": "Enforces one phone number per student account."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Admin email allowlist."
+    },
+    "/settings/public": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Public appearance and notice settings."
+    },
+    "/settings/groupKey": {
+      "schema": { "$ref": "#/entities/GroupKeySecret" },
+      "description": "Salted SHA-256 Base64 Group Key hash (never client-readable)."
+    },
+    "/settings/keyStatus": {
+      "schema": { "$ref": "#/entities/KeyStatus" },
+      "description": "Indicates whether the Group Key has been initialized."
+    },
+    "/admin_sessions/{uid}": {
+      "schema": { "$ref": "#/entities/AdminSession" },
+      "description": "Server-verified Group Key unlock session per UID (opaque)."
+    },
+    "/admin_unlocked/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUnlocked" },
+      "description": "Own-UID readable flag confirming active admin unlock session."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Course subjects / chapters."
+    },
+    "/subjects/{subjectId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/SubjectFile" },
+      "description": "Files, photos, PDFs, and HTTPS links inside a subject."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "General group chat messages."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "WebRTC voice/video call sessions."
+    },
+    "/calls/{callId}/participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/CallParticipant" },
+      "description": "Participants in an active call."
+    },
+    "/calls/{callId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "WebRTC signalling offers, answers, and ICE candidates."
+    },
+    "/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Student login and app-open events for admins."
+    },
+    "/removed/{uid}": {
+      "schema": { "$ref": "#/entities/RemovedStudent" },
+      "description": "Removed students blocked from app access."
+    }
+  }
+}
