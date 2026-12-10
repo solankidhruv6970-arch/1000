@@ -1,4 +1,6 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
 import { Ban, LogOut } from 'lucide-react';
@@ -30,7 +32,12 @@ export const RemovedScreen: React.FC<{ settings: PublicSettings }> = ({ settings
           </p>
           <button
             type="button"
-            onClick={() => signOut(auth)}
+            onClick={async () => {
+              if (Capacitor.isNativePlatform()) {
+                await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+              }
+              await signOut(auth);
+            }}
             className="mt-6 w-full min-h-[48px] rounded-2xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition"
           >
             <LogOut className="h-4 w-4" />

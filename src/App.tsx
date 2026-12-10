@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -695,9 +697,12 @@ function MainApp() {
             <div className="p-4 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setMenuOpen(false);
-                  signOut(auth);
+                  if (Capacitor.isNativePlatform()) {
+                    await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+                  }
+                  await signOut(auth);
                 }}
                 className="w-full min-h-[48px] px-4 rounded-2xl text-sm font-bold text-red-600 dark:text-red-400 hover:bg-red-500/10 flex items-center gap-3"
               >

@@ -52,25 +52,25 @@ export const BG_PRESETS: BgPreset[] = [
   {
     id: 'twilight_mountain',
     label: 'ट्वाइलाइट माउंटेन',
-    imageUrl: '/src/assets/images/bg_twilight_mountain_1796861270307.jpg',
+    imageUrl: './src/assets/images/bg_twilight_mountain_1796861270307.jpg',
     isDarkSurface: true,
   },
   {
     id: 'mechanical_blueprint',
     label: 'मैकेनिकल ब्लूप्रिंट',
-    imageUrl: '/src/assets/images/bg_mechanical_blueprint_1796861270876.jpg',
+    imageUrl: './src/assets/images/bg_mechanical_blueprint_1796861270876.jpg',
     isDarkSurface: false,
   },
   {
     id: 'carbon_steel',
     label: 'कार्बन स्टील',
-    imageUrl: '/src/assets/images/bg_carbon_steel_1796861271089.jpg',
+    imageUrl: './src/assets/images/bg_carbon_steel_1796861271089.jpg',
     isDarkSurface: true,
   },
   {
     id: 'pastel_silk',
     label: 'पेस्टल सिल्क वेव्स',
-    imageUrl: '/src/assets/images/bg_pastel_silk_1796861270360.jpg',
+    imageUrl: './src/assets/images/bg_pastel_silk_1796861270360.jpg',
     isDarkSurface: false,
   },
   {
@@ -109,7 +109,12 @@ export function resolveBgStyle(bgValue: string): {
       backgroundPosition: 'center',
     };
   }
-  if (bgValue.startsWith('https://') || bgValue.startsWith('/')) {
+  if (
+    bgValue.startsWith('https://') ||
+    bgValue.startsWith('/') ||
+    bgValue.startsWith('./') ||
+    bgValue.startsWith('src/')
+  ) {
     return {
       backgroundImage: `url(${bgValue})`,
       backgroundSize: 'cover',

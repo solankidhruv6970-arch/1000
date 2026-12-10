@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
+import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from 'firebase/auth';
+import { AlertCircle, Moon, ShieldCheck, Sun } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, googleProvider } from '../firebase';
+import type { PublicSettings } from '../types';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
-import type { PublicSettings } from '../types';
-import { ShieldCheck, Moon, Sun, AlertCircle } from 'lucide-react';
 
 interface LoginScreenProps {
   settings: PublicSettings;
   isDark: boolean;
   onToggleDark: () => void;
 }
+
+const GOOGLE_WEB_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || firebaseConfig.oAuthClientId || '';
+
+let socialLoginInitialized = false;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   settings,
@@ -24,15 +32,60 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setError('');
     setLoading(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (Capacitor.isNativePlatform()) {
+        if (!GOOGLE_WEB_CLIENT_ID) {
+          setError('Google Web Client ID कॉन्फ़िगर नहीं है।');
+          return;
+        }
+        if (!socialLoginInitialized) {
+          await SocialLogin.initialize({
+            google: {
+              webClientId: GOOGLE_WEB_CLIENT_ID,
+            },
+          });
+          socialLoginInitialized = true;
+        }
+
+        const res = await SocialLogin.login({
+          provider: 'google',
+          options: {
+            scopes: ['email', 'profile'],
+          },
+        });
+
+        const result = res.result;
+        const idToken = 'idToken' in result ? result.idToken : null;
+        if (!idToken) {
+          setError('Google साइन-इन से ID टोकन प्राप्त नहीं हुआ। कृपया पुनः प्रयास करें।');
+          return;
+        }
+
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') {
-        setError('साइन-इन विंडो बंद कर दी गई। कृपया फिर से प्रयास करें।');
+      const rawMessage =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message?: unknown }).message || '')
+          : String(err || '');
+
+      if (code === 'auth/popup-closed-by-user' || /cancel|dismiss|12501/i.test(rawMessage)) {
+        setError('साइन-इन रद्द कर दिया गया। कृपया फिर से प्रयास करें।');
       } else if (code === 'auth/popup-blocked') {
         setError('ब्राउज़र ने पॉप-अप ब्लॉक कर दिया। कृपया पॉप-अप की अनुमति दें।');
       } else if (code === 'auth/unauthorized-domain') {
         setError('यह डोमेन Firebase में अधिकृत नहीं है। कृपया Firebase Auth में Authorized Domains जोड़ें।');
+      } else if (/DEVELOPER_ERROR|12500|\b10\b|ApiException:\s*10|reauth failed/i.test(rawMessage)) {
+        setError(
+          'Google साइन-इन कॉन्फ़िगरेशन त्रुटि (DEVELOPER_ERROR / Code 10): कृपया Firebase Console में अपनी Android ऐप का Release SHA-1 जोड़ें और google-services.json अपडेट करें।'
+        );
+      } else if (/NoCredentialException|No credentials/i.test(rawMessage)) {
+        setError('फ़ोन में कोई Google खाता उपलब्ध नहीं मिला। कृपया डिवाइस सेटिंग्स में Google खाता जोड़ें।');
       } else {
         setError('साइन इन करने में समस्या आई। कृपया इंटरनेट जाँचकर पुनः प्रयास करें।');
       }

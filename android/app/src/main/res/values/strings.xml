@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">My Class</string>
+    <string name="title_activity_main">My Class</string>
+    <string name="package_name">com.myclass.diplomamech</string>
+    <string name="custom_url_scheme">com.myclass.diplomamech</string>
+</resources>
